@@ -287,8 +287,10 @@ export class CirSim {
             this.menus.getSetupList(false);
             await this.loader.readCircuit(this.startCircuitText);
             const electronFileName = CirSim.getElectronStartCircuitFileName();
-            if (electronFileName != null)
+            if (electronFileName != null) {
                 this.setCircuitTitle(electronFileName);
+                this.allowSave(true);
+            }
             this.unsavedChanges = false;
         } else {
             if (this.stopMessage == null && this.startCircuitLink != null) {

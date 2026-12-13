@@ -55,6 +55,10 @@
   //   encoding 'base64' -> raw bytes (PNG export); anything else is text
   window.saveFile = function (file, data, encoding) {
     if (file) lastSavedFilePath = file.filePath.toString();
+    // a file opened from the command line (file association, drag and drop)
+    // becomes the save target, so Ctrl+S writes back to it
+    else if (!lastSavedFilePath && window.startCircuitFilePath)
+      lastSavedFilePath = window.startCircuitFilePath;
     var path = lastSavedFilePath;
     if (!path) return;
     var write = (encoding === 'base64')

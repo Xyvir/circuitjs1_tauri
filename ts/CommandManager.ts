@@ -772,11 +772,29 @@ export class CommandManager {
         (window as any).newWindow?.();
     }
 
+    // Save As suggests the extension the desktop app registers for, so a saved
+    // file opens in CircuitJS1 again when the user double-clicks it
+    static saveAsDefaultName(): string {
+        let name = document.title;
+        const suffix = " - " + CirSim.baseTitle;
+        if (name.endsWith(suffix))
+            name = name.substring(0, name.length - suffix.length);
+        name = name.replace(/\u200b/g, "").replace(/[\\/:*?"<>|]+/g, "").trim();
+        name = name.replace(/\.(txt|cir|circuitjs|falstad)$/i, "");
+        if (name.length === 0)
+            name = "circuit";
+        return name.substring(0, 60) + ".circuitjs";
+    }
+
     static electronSaveAs(dump: string): void {
-        (window as any).showSaveDialog?.().then((file: any) => {
+        (window as any).showSaveDialog?.(CommandManager.saveAsDefaultName()).then((file: any) => {
             if (file.canceled) return;
-            (window as any).saveFile(file, dump);
-            CommandManager.electronSaveAsCallback(file.filePath.toString());
+            let path = file.filePath.toString();
+            // a bare name typed in the dialog still gets the registered extension
+            if (!/\.[a-z0-9]+$/i.test(path))
+                path += ".circuitjs";
+            (window as any).saveFile({ filePath: path }, dump);
+            CommandManager.electronSaveAsCallback(path);
         });
     }
 

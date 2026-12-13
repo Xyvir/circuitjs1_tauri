@@ -188,15 +188,15 @@ fn app_url(params: &[(String, String)]) -> WebviewUrl {
 /// start-circuit globals that the Electron preload derived from its `openFile`
 /// query parameter. Values go through serde_json so they are safely escaped.
 fn init_script(bridge: &str, file: Option<&str>) -> String {
-    let (text, name) = match file {
+    let (text, name, path) = match file {
         Some(path) => match std::fs::read_to_string(path) {
-            Ok(t) => (Some(t), Some(basename(path))),
+            Ok(t) => (Some(t), Some(basename(path)), Some(path.to_string())),
             Err(e) => {
                 eprintln!("circuitjs1: cannot open {}: {}", path, e);
-                (None, None)
+                (None, None, None)
             }
         },
-        None => (None, None),
+        None => (None, None, None),
     };
 
     let mut script = String::from(bridge);
@@ -204,6 +204,9 @@ fn init_script(bridge: &str, file: Option<&str>) -> String {
     script.push_str(&serde_json::to_string(&text).unwrap_or_else(|_| "null".into()));
     script.push_str(";\nwindow.startCircuitFileName = ");
     script.push_str(&serde_json::to_string(&name).unwrap_or_else(|_| "null".into()));
+    // the full path, so Save writes back to the file the app was started with
+    script.push_str(";\nwindow.startCircuitFilePath = ");
+    script.push_str(&serde_json::to_string(&path).unwrap_or_else(|_| "null".into()));
     script.push_str(";\n");
     script
 }
