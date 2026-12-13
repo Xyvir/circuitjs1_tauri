@@ -99,6 +99,8 @@ Copy everything under `site/` to your web server. Running `./dist.sh` again with
 
 For a quick unversioned build (used for local testing and the Electron/offline app below), use `./dist-offline.sh` instead, which produces the same `site/` layout without the version-numbered rename — the entry point stays `site/circuitjs.html`.
 
+For a single-file build (one JavaScript bundle, so the whole app can live inside one HTML document), run `./dist-lithic.sh`. It sets `LITHIC_SINGLE_FILE=1`, which makes Vite inline every dynamic import, then writes `circuitjs-site.zip` holding the contents of `site/`. The Dropbox script tag and the web-app manifest link are dropped from the entry page, because a document built this way has no host to load them from. Lithic's plugin baker (`scripts/vendor-store-plugin.mjs` in the Lithic repo) consumes that archive.
+
 ## Docker/podman containers
 
 ### Building and Running Circuitjs in docker containers
