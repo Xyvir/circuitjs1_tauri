@@ -76,6 +76,15 @@ export class Scrollbar {
     private command: (() => void) | null = null;
     attachedElm: any = null;
     private vpw: number;
+    // the sidebar can be resized, so the bar is redrawn to whatever width it is given
+    setWidth(w: number): void {
+        if (w === this.vpw || w <= 0)
+            return;
+        this.vpw = w;
+        this.element.style.width = w + 'px';
+        this.element.width = w;
+        this.draw();
+    }
 
     constructor(orientation: number, value: number, visible: number, min: number, max: number,
                 cmd?: () => void, elm?: any) {
@@ -609,15 +618,18 @@ export class UIManager {
         this.menus.recoverItem.setEnabled(this.app.recovery != null);
 
         const width = window.innerWidth;
-        UIManager.VERTICALPANELWIDTH = Math.floor(width / 5);
-        if (UIManager.VERTICALPANELWIDTH > 166) UIManager.VERTICALPANELWIDTH = 166;
-        if (UIManager.VERTICALPANELWIDTH < 128) UIManager.VERTICALPANELWIDTH = 128;
+        UIManager.VERTICALPANELWIDTH = Math.floor(width / 4);
+        if (UIManager.VERTICALPANELWIDTH > 240) UIManager.VERTICALPANELWIDTH = 240;
+        if (UIManager.VERTICALPANELWIDTH < 170) UIManager.VERTICALPANELWIDTH = 170;
 
         this.verticalPanel = document.createElement('div');
         this.verticalPanel.className = 'verticalPanel';
         this.verticalPanel.id = 'painel';
+        // padding keeps the labels and buttons off the divider, and the scrollbar track
+        // is always reserved so the sliders never lose their right-hand arrows
         this.verticalPanel.style.cssText =
-            `position:absolute;top:${UIManager.MENUBARHEIGHT}px;right:0;bottom:0;width:${UIManager.VERTICALPANELWIDTH}px;overflow-x:hidden;overflow-y:auto;`;
+            `position:absolute;top:${UIManager.MENUBARHEIGHT}px;right:0;bottom:0;width:${UIManager.VERTICALPANELWIDTH}px;` +
+            'box-sizing:border-box;padding:0 6px 0 10px;overflow-x:hidden;overflow-y:scroll;';
 
         // mobile hamburger-style checkbox toggles for sidebar and top panel
         const sidePanelCheckbox = document.createElement('input');
@@ -637,7 +649,7 @@ export class UIManager {
         topPanelCheckboxLabel.setAttribute('for', 'toptrigger');
 
         // make buttons side by side if there's room
-        this.buttonPanel = (UIManager.VERTICALPANELWIDTH === 166)
+        this.buttonPanel = (UIManager.VERTICALPANELWIDTH >= 190)
             ? Object.assign(document.createElement('div'), { style: { display: 'flex', flexDirection: 'row' } })
             : Object.assign(document.createElement('div'), { style: { display: 'flex', flexDirection: 'column' } });
 
@@ -852,7 +864,7 @@ export class UIManager {
 
         this.iFrame = document.createElement('iframe');
         this.iFrame.src = 'iframe.html';
-        this.iFrame.style.width = UIManager.VERTICALPANELWIDTH + 'px';
+        this.iFrame.style.width = '100%';
         this.iFrame.style.height = '100px';
         this.iFrame.scrolling = 'no';
         this.verticalPanel.appendChild(this.iFrame);
@@ -863,6 +875,11 @@ export class UIManager {
         this.mouse.register(this.cv);
         this.mouse.enableDisableMenuItems();
         this.setiFrameHeight();
+
+        // the bars were built before the panel had its padding and scrollbar track, so
+        // give them their final width now that the sidebar is complete
+        if (!hideSidebar)
+            this.applySidebarLayout();
 
         // capture phase: menu items call stopPropagation(), which would otherwise keep this from
         // ever firing (leaving the Draw > Subcircuits menu empty)
@@ -957,7 +974,7 @@ export class UIManager {
 
     private clampSidebarWidth(w: number): number {
         const max = Math.max(200, Math.min(700, window.innerWidth - 240));
-        return Math.round(Math.max(128, Math.min(w, max)));
+        return Math.round(Math.max(170, Math.min(w, max)));
     }
 
     // put the sidebar, the toolbar, the canvas and the two controls back in line
@@ -966,7 +983,13 @@ export class UIManager {
         this.verticalPanel.style.width = w + 'px';
         this.verticalPanel.style.display = this.sidebarCollapsed ? 'none' : '';
         if (this.iFrame)
-            this.iFrame.style.width = w + 'px';
+            this.iFrame.style.width = '100%';
+        // the bars draw their arrows at their own right edge, so they need the width
+        // left inside the padding and the scrollbar track
+        const inner = this.verticalPanel.clientWidth - 16;
+        for (const bar of [this.speedBar, this.currentBar, this.powerBar])
+            if (bar)
+                bar.setWidth(inner);
         this.toolbar.element.style.right = w + 'px';
         this.canvasWrapper.style.right = w + 'px';
         if (this.sidebarGrip) {
