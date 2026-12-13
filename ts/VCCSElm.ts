@@ -217,45 +217,62 @@ export class VCCSElm extends ChipElm {
         const hh = (this.rectPointsY[2] - this.rectPointsY[0]) / 2;
         g.setColor(this.needsHighlight() ? CircuitElm.selectColor : CircuitElm.lightGrayColor);
         // The pins cannot move side without detaching every wire already drawn to these
-        // parts, so the two output pins (on the right) are angled to the top and bottom
-        // tips instead. It looks a little odd, but it says that the output leaves through
-        // the tips while the control pair (on the left) reads across the sides.
+        // parts, so the output pair is angled to the two tips of the diamond instead. The
+        // symbol turns with the element, so this reads the pins rather than assuming the
+        // unrotated layout, which is what used to get mangled.
+        const plus = this.pins[this.inputCount];
+        const horizontal = Math.abs(plus.stub.x - cx) > Math.abs(plus.stub.y - cy);
         for (let i = 0; i !== this.getPostCount(); i++) {
             const p = this.pins[i];
             if (p.busZ > 0)
                 continue;
-            if (p.side === ChipElm.SIDE_W) {
-                const reach = hw * (1 - Math.abs(p.stub.y - cy) / hh);
-                CircuitElm.drawThickLine(g, p.stub.x, p.stub.y, cx - reach, p.stub.y);
-            } else if (p.side === ChipElm.SIDE_E) {
-                const tipY = (i === this.inputCount) ? cy - hh : cy + hh;
-                CircuitElm.drawThickLine(g, p.stub.x, p.stub.y, cx, tipY);
+            if (i < this.inputCount) {
+                // control pin: run to the sloping edge along the line from the centre
+                const dx = p.stub.x - cx, dy = p.stub.y - cy;
+                const t = 1 / (Math.abs(dx) / hw + Math.abs(dy) / hh);
+                CircuitElm.drawThickLine(g, p.stub.x, p.stub.y, cx + dx * t, cy + dy * t);
+            } else {
+                // output pin: run to the tip on its own side of the axis
+                const tip = this.outputTip(p, horizontal, cx, cy, hw, hh);
+                CircuitElm.drawThickLine(g, p.stub.x, p.stub.y, tip.x, tip.y);
             }
         }
         CircuitElm.drawThickPolygon(g, [cx - hw, cx, cx + hw, cx], [cy, cy - hh, cy, cy + hh], 4);
-        this.drawControlGlyph(g, cx, cy, hh);
-        this.drawControlLabels(g);
+        this.drawControlGlyph(g, cx, cy, hw, hh, horizontal);
+        this.drawControlLabels(g, cx, cy, horizontal);
     }
 
-    // + and - for a voltage output, an arrow for a current output
-    protected drawControlGlyph(g: Graphics, cx: number, cy: number, hh: number): void {
+    // the diamond tip that the given output pin feeds: the one on its side of the axis
+    private outputTip(p: Pin, horizontal: boolean, cx: number, cy: number, hw: number, hh: number) {
+        if (horizontal)
+            return { x: cx, y: (p.stub.y < cy) ? cy - hh : cy + hh };
+        return { x: (p.stub.x < cx) ? cx - hw : cx + hw, y: cy };
+    }
+
+    // + and - for a voltage output, an arrow for a current output, pointing at the + tip
+    protected drawControlGlyph(g: Graphics, cx: number, cy: number, hw: number, hh: number, horizontal: boolean): void {
         g.setFont(new Font("normal", 0, Math.round(9 * this.csize)));
         const asc = g.currentFontSize;
-        const d = hh / 2;
+        const tip = this.outputTip(this.pins[this.inputCount], horizontal, cx, cy, hw, hh);
+        const dist = Math.hypot(tip.x - cx, tip.y - cy);
+        const dx = (tip.x - cx) / dist, dy = (tip.y - cy) / dist;
+        const len = dist / 2;
         if (this.outputsCurrent()) {
-            CircuitElm.drawThickLine(g, cx, cy + d, cx, cy - d);
-            CircuitElm.drawThickLine(g, cx, cy - d, cx - d / 2, cy - d / 2);
-            CircuitElm.drawThickLine(g, cx, cy - d, cx + d / 2, cy - d / 2);
+            const x2 = cx + dx * len, y2 = cy + dy * len;
+            CircuitElm.drawThickLine(g, cx - dx * len, cy - dy * len, x2, y2);
+            CircuitElm.drawThickLine(g, x2, y2, x2 - dx * len / 2 + dy * len / 2, y2 - dy * len / 2 - dx * len / 2);
+            CircuitElm.drawThickLine(g, x2, y2, x2 - dx * len / 2 - dy * len / 2, y2 - dy * len / 2 + dx * len / 2);
             return;
         }
-        g.drawString("+", cx - g.context.measureText("+").width / 2, cy - d + asc / 3);
-        g.drawString("-", cx - g.context.measureText("-").width / 2, cy + d + asc / 3);
+        const plusX = cx + dx * len, plusY = cy + dy * len;
+        const minusX = cx - dx * len, minusY = cy - dy * len;
+        g.drawString("+", plusX - g.context.measureText("+").width / 2, plusY + asc / 3);
+        g.drawString("-", minusX - g.context.measureText("-").width / 2, minusY + asc / 3);
     }
 
     // Name the controlling nodes outside the symbol (+v_x or +i_x and so on), so the two
-    // kinds of controlled source still read differently when both are drawn as a
-    // diamond. These sit at the control pins, which are the ones on the left.
-    protected drawControlLabels(g: Graphics): void {
+    // kinds of controlled source still read differently when both are drawn as a diamond.
+    protected drawControlLabels(g: Graphics, cx: number, cy: number, horizontal: boolean): void {
         const kind = this.controlIsCurrent() ? "i" : "v";
         const fs = Math.round(9 * this.csize);
         const sub = Math.round(fs * .7);
@@ -264,10 +281,19 @@ export class VCCSElm extends ChipElm {
             g.setFont(new Font("normal", 0, fs));
             const text = (i === 0 ? "+" : "-") + kind;
             const w = g.context.measureText(text).width;
-            const x = p.post.x - w - sub - 3;
-            g.drawString(text, x, p.post.y + g.currentFontSize / 3);
+            let x: number, y: number;
+            if (horizontal) {
+                // beside the pin, on the side facing away from the symbol
+                x = (p.post.x < cx) ? p.post.x - w - sub - 3 : p.post.x + 3;
+                y = p.post.y + g.currentFontSize / 3;
+            } else {
+                // above or below the pin, clear of the stem
+                x = p.post.x - (w + sub) / 2;
+                y = (p.post.y < cy) ? p.post.y - 4 : p.post.y + 4 + g.currentFontSize;
+            }
+            g.drawString(text, x, y);
             g.setFont(new Font("normal", 0, sub));
-            g.drawString("x", x + w + 1, p.post.y + g.currentFontSize / 2);
+            g.drawString("x", x + w + 1, y + g.currentFontSize / 2);
         }
     }
 
