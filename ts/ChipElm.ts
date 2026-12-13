@@ -300,6 +300,8 @@ export abstract class ChipElm extends CircuitElm {
             if (!rowLimited && fsx > 2)
                 availSpace = this.cspc * 2.5 + this.cspc * (fsx - 3);
             const text = p.busWidth > 1 ? p.text + "/" + p.busWidth : p.text;
+            if (!this.shouldDrawPinText(p))
+                continue;
             while (true) {
                 const sw = g.context.measureText(text).width;
                 if (sw > availSpace) {
@@ -324,10 +326,19 @@ export abstract class ChipElm extends CircuitElm {
             }
         }
         this.drawLabel(g, this.labelX, this.labelY);
-        g.setColor(this.needsHighlight() ? CircuitElm.selectColor : CircuitElm.lightGrayColor);
-        CircuitElm.drawThickPolygon(g, this.rectPointsX, this.rectPointsY, 4);
+        this.drawBody(g);
         this.drawPosts(g);
         g.restore();
+    }
+
+    // A subclass whose symbol carries the pin meaning itself (a dependent source, say)
+    // drops the text, which would otherwise sit on top of the symbol.
+    shouldDrawPinText(_p: Pin): boolean { return true; }
+
+    // The chip outline. A subclass with a symbol of its own draws that here instead.
+    drawBody(g: Graphics): void {
+        g.setColor(this.needsHighlight() ? CircuitElm.selectColor : CircuitElm.lightGrayColor);
+        CircuitElm.drawThickPolygon(g, this.rectPointsX, this.rectPointsY, 4);
     }
 
     drawLabel(g: Graphics, x: number, y: number): void {}

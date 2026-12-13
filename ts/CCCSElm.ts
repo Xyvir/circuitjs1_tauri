@@ -73,6 +73,7 @@ export class CCCSElm extends VCCSElm {
     protected getPinExprInputCount(): number { return 0; }
 
     getChipName(): string { return "CCCS"; }
+    protected controlIsCurrent(): boolean { return true; }
 
     stamp(): void {
         const sim = SimulationManager.theSim;

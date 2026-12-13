@@ -50,6 +50,7 @@ export class VCVSElm extends VCCSElm {
     }
 
     getChipName(): string { return "VCVS"; }
+    protected outputsCurrent(): boolean { return false; }
 
     stamp(): void {
         const sim = SimulationManager.theSim;

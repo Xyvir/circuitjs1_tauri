@@ -75,6 +75,8 @@ export class CCVSElm extends VCCSElm {
     protected getPinExprInputCount(): number { return 0; }
 
     getChipName(): string { return "CCVS"; }
+    protected outputsCurrent(): boolean { return false; }
+    protected controlIsCurrent(): boolean { return true; }
 
     stamp(): void {
         const sim = SimulationManager.theSim;

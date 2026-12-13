@@ -25,6 +25,7 @@ import { StringTokenizer } from "./StringTokenizer";
 import { CustomLogicModel } from "./CustomLogicModel";
 import { EditInfo } from "./EditInfo";
 import { Graphics } from "./Graphics";
+import { Font } from "./Font";
 import { CircuitXMLSerializer } from "./CircuitXMLSerializer";
 import { CircuitXMLDeserializer } from "./CircuitXMLDeserializer";
 import { Locale } from "./Locale";
@@ -187,6 +188,87 @@ export class VCCSElm extends ChipElm {
 
     draw(g: Graphics): void {
         this.drawChip(g);
+    }
+
+    // The textbook symbol for a dependent source is a diamond, with the + V - of a
+    // voltage output (or an arrow for a current output) inside it. Only the two-input
+    // form is drawn that way: a function block with more inputs keeps the plain box,
+    // because a diamond full of pins cannot be read.
+    protected usesDiamondSymbol(): boolean { return this.inputCount === 2; }
+
+    // true for VCCS and CCCS, whose output is a current source
+    protected outputsCurrent(): boolean { return true; }
+
+    // true for CCVS and CCCS, whose input is a current
+    protected controlIsCurrent(): boolean { return false; }
+
+    // the diamond's + V - (or arrow) says what the pins mean, so the pin text would
+    // only clutter it
+    shouldDrawPinText(_p: Pin): boolean { return !this.usesDiamondSymbol(); }
+
+    drawBody(g: Graphics): void {
+        if (!this.usesDiamondSymbol()) {
+            super.drawBody(g);
+            return;
+        }
+        const cx = (this.rectPointsX[0] + this.rectPointsX[2]) / 2;
+        const cy = (this.rectPointsY[0] + this.rectPointsY[2]) / 2;
+        const hw = (this.rectPointsX[2] - this.rectPointsX[0]) / 2;
+        const hh = (this.rectPointsY[2] - this.rectPointsY[0]) / 2;
+        g.setColor(this.needsHighlight() ? CircuitElm.selectColor : CircuitElm.lightGrayColor);
+        // The pins cannot move side without detaching every wire already drawn to these
+        // parts, so the two output pins (on the right) are angled to the top and bottom
+        // tips instead. It looks a little odd, but it says that the output leaves through
+        // the tips while the control pair (on the left) reads across the sides.
+        for (let i = 0; i !== this.getPostCount(); i++) {
+            const p = this.pins[i];
+            if (p.busZ > 0)
+                continue;
+            if (p.side === ChipElm.SIDE_W) {
+                const reach = hw * (1 - Math.abs(p.stub.y - cy) / hh);
+                CircuitElm.drawThickLine(g, p.stub.x, p.stub.y, cx - reach, p.stub.y);
+            } else if (p.side === ChipElm.SIDE_E) {
+                const tipY = (i === this.inputCount) ? cy - hh : cy + hh;
+                CircuitElm.drawThickLine(g, p.stub.x, p.stub.y, cx, tipY);
+            }
+        }
+        CircuitElm.drawThickPolygon(g, [cx - hw, cx, cx + hw, cx], [cy, cy - hh, cy, cy + hh], 4);
+        this.drawControlGlyph(g, cx, cy, hh);
+        this.drawControlLabels(g);
+    }
+
+    // + and - for a voltage output, an arrow for a current output
+    protected drawControlGlyph(g: Graphics, cx: number, cy: number, hh: number): void {
+        g.setFont(new Font("normal", 0, Math.round(9 * this.csize)));
+        const asc = g.currentFontSize;
+        const d = hh / 2;
+        if (this.outputsCurrent()) {
+            CircuitElm.drawThickLine(g, cx, cy + d, cx, cy - d);
+            CircuitElm.drawThickLine(g, cx, cy - d, cx - d / 2, cy - d / 2);
+            CircuitElm.drawThickLine(g, cx, cy - d, cx + d / 2, cy - d / 2);
+            return;
+        }
+        g.drawString("+", cx - g.context.measureText("+").width / 2, cy - d + asc / 3);
+        g.drawString("-", cx - g.context.measureText("-").width / 2, cy + d + asc / 3);
+    }
+
+    // Name the controlling nodes outside the symbol (+v_x or +i_x and so on), so the two
+    // kinds of controlled source still read differently when both are drawn as a
+    // diamond. These sit at the control pins, which are the ones on the left.
+    protected drawControlLabels(g: Graphics): void {
+        const kind = this.controlIsCurrent() ? "i" : "v";
+        const fs = Math.round(9 * this.csize);
+        const sub = Math.round(fs * .7);
+        for (let i = 0; i !== this.inputCount && i !== 2; i++) {
+            const p = this.pins[i];
+            g.setFont(new Font("normal", 0, fs));
+            const text = (i === 0 ? "+" : "-") + kind;
+            const w = g.context.measureText(text).width;
+            const x = p.post.x - w - sub - 3;
+            g.drawString(text, x, p.post.y + g.currentFontSize / 3);
+            g.setFont(new Font("normal", 0, sub));
+            g.drawString("x", x + w + 1, p.post.y + g.currentFontSize / 2);
+        }
     }
 
     getPostCount(): number { return this.inputCount + 2; }
