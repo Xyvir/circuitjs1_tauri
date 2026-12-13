@@ -496,6 +496,9 @@ export class UIManager {
     mainMenuItems: CheckboxMenuItem[] = [];
     mainMenuItemNames: string[] = [];
     sidePanelCheckboxLabel: HTMLElement;
+    private sidebarGrip: HTMLElement | null = null;
+    private sidebarToggle: HTMLElement | null = null;
+    private sidebarCollapsed = false;
 
     loadFileInput: LoadFile | null = null;
     iFrame: HTMLIFrameElement | null = null;
@@ -757,6 +760,12 @@ export class UIManager {
         document.body.appendChild(this.subcircuitBar.element);
 
         this.setToolbar(); // calls setCanvasSize()
+
+        // the desktop editions have room to show the sidebar all the time, so it gets a
+        // drag handle and a fold-away tab of its own instead of the mobile hamburger
+        if (!hideSidebar)
+            this.setupSidebarControls();
+
         this.verticalPanel.appendChild(this.buttonPanel);
 
         this.resetButton = document.createElement('button');
@@ -893,13 +902,92 @@ export class UIManager {
             this.setCanvasSize();
     }
 
+    // Drag the sidebar's left edge to resize it, and use the tab on that edge to fold it
+    // away. Both are remembered, so a window that is always the same size opens the way
+    // it was left.
+    private setupSidebarControls(): void {
+        const saved = parseInt(localStorage.getItem('sidebarWidth') ?? '', 10);
+        if (!isNaN(saved))
+            UIManager.VERTICALPANELWIDTH = this.clampSidebarWidth(saved);
+        this.sidebarCollapsed = localStorage.getItem('sidebarCollapsed') === 'true';
+
+        const grip = document.createElement('div');
+        grip.className = 'sidebarGrip';
+        grip.style.cssText = `position:absolute;top:${UIManager.MENUBARHEIGHT}px;bottom:0;` +
+            'width:6px;z-index:5;cursor:col-resize;touch-action:none;';
+        this.layoutPanel.appendChild(grip);
+        this.sidebarGrip = grip;
+        grip.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            const startX = e.clientX;
+            const startW = UIManager.VERTICALPANELWIDTH;
+            grip.setPointerCapture(e.pointerId);
+            const move = (ev: PointerEvent) => {
+                // the panel grows as the pointer moves left, and the canvas follows it
+                UIManager.VERTICALPANELWIDTH = this.clampSidebarWidth(startW + startX - ev.clientX);
+                this.applySidebarLayout();
+            };
+            const up = () => {
+                grip.removeEventListener('pointermove', move);
+                grip.removeEventListener('pointerup', up);
+                grip.removeEventListener('pointercancel', up);
+                localStorage.setItem('sidebarWidth', String(UIManager.VERTICALPANELWIDTH));
+            };
+            grip.addEventListener('pointermove', move);
+            grip.addEventListener('pointerup', up);
+            grip.addEventListener('pointercancel', up);
+        });
+
+        const toggle = document.createElement('div');
+        toggle.className = 'sidebarToggle';
+        toggle.title = 'Show or hide the sidebar';
+        // below the toolbar row, so it never covers a tool button
+        toggle.style.cssText = `position:absolute;top:${UIManager.MENUBARHEIGHT + UIManager.TOOLBARHEIGHT + 10}px;` +
+            'width:14px;height:48px;z-index:6;user-select:none;';
+        this.layoutPanel.appendChild(toggle);
+        this.sidebarToggle = toggle;
+        toggle.addEventListener('click', () => {
+            this.sidebarCollapsed = !this.sidebarCollapsed;
+            localStorage.setItem('sidebarCollapsed', String(this.sidebarCollapsed));
+            this.applySidebarLayout();
+        });
+
+        this.applySidebarLayout();
+    }
+
+    private clampSidebarWidth(w: number): number {
+        const max = Math.max(200, Math.min(700, window.innerWidth - 240));
+        return Math.round(Math.max(128, Math.min(w, max)));
+    }
+
+    // put the sidebar, the toolbar, the canvas and the two controls back in line
+    private applySidebarLayout(): void {
+        const w = this.sidebarCollapsed ? 0 : UIManager.VERTICALPANELWIDTH;
+        this.verticalPanel.style.width = w + 'px';
+        this.verticalPanel.style.display = this.sidebarCollapsed ? 'none' : '';
+        if (this.iFrame)
+            this.iFrame.style.width = w + 'px';
+        this.toolbar.element.style.right = w + 'px';
+        this.canvasWrapper.style.right = w + 'px';
+        if (this.sidebarGrip) {
+            this.sidebarGrip.style.right = w + 'px';
+            this.sidebarGrip.style.display = this.sidebarCollapsed ? 'none' : '';
+        }
+        if (this.sidebarToggle) {
+            this.sidebarToggle.style.right = w + 'px';
+            this.sidebarToggle.textContent = this.sidebarCollapsed ? '\u2039' : '\u203a';
+        }
+        this.setCanvasSize();
+        this.repaint();
+    }
+
     setCanvasSize(): void {
         let width  = window.innerWidth;
         let height = window.innerHeight;
         height -= (this.hideMenu ? 0 : UIManager.MENUBARHEIGHT);
 
         if (!this.app.isMobile(this.sidePanelCheckboxLabel))
-            width -= UIManager.VERTICALPANELWIDTH;
+            width -= this.sidebarCollapsed ? 0 : UIManager.VERTICALPANELWIDTH;
         if (this.menus.toolbarCheckItem.getState())
             height -= UIManager.TOOLBARHEIGHT;
 
