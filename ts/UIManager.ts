@@ -61,6 +61,8 @@ const KEY_X = 88, KEY_Y = 89, KEY_Z = 90;
 
 export class Scrollbar {
     static readonly HORIZONTAL = 1;
+    // every bar ever built, so the sidebar can resize the ones it holds
+    static readonly all: Scrollbar[] = [];
     private static readonly HMARGIN    = 2;
     private static readonly SCROLLHEIGHT = 14;
     private static readonly BARMARGIN  = 3;
@@ -89,6 +91,7 @@ export class Scrollbar {
     constructor(orientation: number, value: number, visible: number, min: number, max: number,
                 cmd?: () => void, elm?: any) {
         this.vpw = UIManager.VERTICALPANELWIDTH;
+        Scrollbar.all.push(this);
         this.min = min;
         this.max = max - 1;
         this.val = value;
@@ -625,11 +628,14 @@ export class UIManager {
         this.verticalPanel = document.createElement('div');
         this.verticalPanel.className = 'verticalPanel';
         this.verticalPanel.id = 'painel';
-        // padding keeps the labels and buttons off the divider, and the scrollbar track
-        // is always reserved so the sliders never lose their right-hand arrows
+        // padding keeps the labels and buttons off the divider; the scrollbar only
+        // shows when the content is taller than the panel
         this.verticalPanel.style.cssText =
             `position:absolute;top:${UIManager.MENUBARHEIGHT}px;right:0;bottom:0;width:${UIManager.VERTICALPANELWIDTH}px;` +
-            'box-sizing:border-box;padding:0 6px 0 10px;overflow-x:hidden;overflow-y:scroll;';
+            'box-sizing:border-box;padding:0 6px 0 10px;overflow-x:hidden;overflow-y:auto;' +
+            // keep the room for the scrollbar even when it is not shown, so the
+            // sliders do not change width when the content grows
+            'scrollbar-gutter:stable;';
 
         // mobile hamburger-style checkbox toggles for sidebar and top panel
         const sidePanelCheckbox = document.createElement('input');
@@ -969,7 +975,19 @@ export class UIManager {
             this.applySidebarLayout();
         });
 
+        // the scrollbar comes and goes with the content, and it takes width away
+        // from the panel, so the bars follow whatever is left
+        if (typeof ResizeObserver !== 'undefined')
+            new ResizeObserver(() => this.resizeSidebarBars()).observe(this.verticalPanel);
+
         this.applySidebarLayout();
+    }
+
+    private resizeSidebarBars(): void {
+        const inner = this.verticalPanel.clientWidth - 16;
+        for (const bar of Scrollbar.all)
+            if (bar.element.parentElement === this.verticalPanel)
+                bar.setWidth(inner);
     }
 
     private clampSidebarWidth(w: number): number {
@@ -985,11 +1003,9 @@ export class UIManager {
         if (this.iFrame)
             this.iFrame.style.width = '100%';
         // the bars draw their arrows at their own right edge, so they need the width
-        // left inside the padding and the scrollbar track
-        const inner = this.verticalPanel.clientWidth - 16;
-        for (const bar of [this.speedBar, this.currentBar, this.powerBar])
-            if (bar)
-                bar.setWidth(inner);
+        // left inside the padding and the scrollbar
+        this.resizeSidebarBars();
+        this.setiFrameHeight();
         this.toolbar.element.style.right = w + 'px';
         this.canvasWrapper.style.right = w + 'px';
         if (this.sidebarGrip) {
@@ -2168,6 +2184,8 @@ export class UIManager {
         } else {
             this.verticalPanel.appendChild(w);
         }
+        // a parameter slider arrives at the default width, so fit it to the panel
+        this.resizeSidebarBars();
     }
 
     removeWidgetFromVerticalPanel(w: HTMLElement): void {
@@ -2177,6 +2195,7 @@ export class UIManager {
             this.verticalPanel.removeChild(w);
         if (this.iFrame != null)
             this.setiFrameHeight();
+        this.resizeSidebarBars();
     }
 
     // ---- Other ----
@@ -2287,16 +2306,9 @@ export class UIManager {
     setiFrameHeight(): void {
         if (this.iFrame == null)
             return;
-        let cumheight = 0;
-        const children = Array.from(this.verticalPanel.children) as HTMLElement[];
-        for (const child of children) {
-            if (child === this.iFrame) break;
-            if (this.loadFileInput && child === this.loadFileInput.element) continue;
-            cumheight += child.offsetHeight;
-            if (child.className.includes('topSpace'))
-                cumheight += 12;
-        }
-        let ih = window.innerHeight - (this.hideMenu ? 0 : UIManager.MENUBARHEIGHT) - cumheight;
+        // fill the panel from where the frame actually sits, so the frame never
+        // makes the panel one pixel taller than it is and brings up a scrollbar
+        let ih = this.verticalPanel.clientHeight - this.iFrame.offsetTop;
         if (ih < 0) ih = 0;
         this.iFrame.style.height = ih + 'px';
     }
