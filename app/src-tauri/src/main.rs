@@ -76,6 +76,27 @@ const QUERY_ESCAPE: &AsciiSet = &CONTROLS
     .add(b'|')
     .add(b'}');
 
+/// Fill in the start-up parameters the command line left out: a blank schematic
+/// with the simulation paused. Without them the client opens the default demo
+/// circuit from `setuplist.txt` and starts the clock. An explicit
+/// `--startCircuit`, `--startCircuitLink` or `--running` still wins, and a
+/// circuit file given on the command line still loads, because its text takes
+/// priority over `startCircuit` in the client.
+fn with_defaults(mut params: Vec<(String, String)>) -> Vec<(String, String)> {
+    let has_circuit = params
+        .iter()
+        .any(|(k, _)| k == "startCircuit" || k == "startCircuitLink");
+    let has_running = params.iter().any(|(k, _)| k == "running");
+
+    if !has_circuit {
+        params.push(("startCircuit".to_string(), "blank.txt".to_string()));
+    }
+    if !has_running {
+        params.push(("running".to_string(), "false".to_string()));
+    }
+    params
+}
+
 static NEXT_WINDOW: AtomicU64 = AtomicU64::new(1);
 
 /// Per-process state the window builder needs: the bridge source and the startup
@@ -280,6 +301,7 @@ fn main() {
 
     let bridge = include_str!("bridge.js").to_string();
     let file = args.file.clone();
+    let params = with_defaults(args.params);
 
     tauri::Builder::default()
         // Registered first, as the plugin requires.
@@ -292,10 +314,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
-        .manage(ShellState {
-            bridge,
-            params: args.params,
-        })
+        .manage(ShellState { bridge, params })
         .invoke_handler(tauri::generate_handler![
             pick_open_file,
             pick_save_file,
