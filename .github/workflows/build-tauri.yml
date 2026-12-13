@@ -86,15 +86,50 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  # Every push to master (and every dispatch) publishes a release, tagged with
+  # the UTC minute of the build: v2026.12.13-1945. The same scheme as the Lithic
+  # releases. A pull request is a test build and gets no tag, and `tauri-action`
+  # creates a release only when it is handed a tag, so an empty value here means
+  # nothing is published. The tag is computed once, here, because the four
+  # platform jobs below are separate machines and must agree on one name.
+  tag:
+    name: Release tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.stamp.outputs.tag }}
+      name: ${{ steps.stamp.outputs.name }}
+    steps:
+      - name: Stamp the build
+        id: stamp
+        shell: bash
+        run: |
+          if [ '${{ github.event_name }}' = 'pull_request' ]; then
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "name=" >> "$GITHUB_OUTPUT"
+            echo "A pull request publishes no release."
+            exit 0
+          fi
+          # A pushed v* tag names the release itself.
+          if [ '${{ startsWith(github.ref, "refs/tags/") }}' = 'true' ]; then
+            TAG='${{ github.ref_name }}'
+            echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+            echo "name=$TAG" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          DATE=$(date -u +'%Y.%m.%d-%H%M')
+          echo "tag=v$DATE" >> "$GITHUB_OUTPUT"
+          echo "name=Build $DATE" >> "$GITHUB_OUTPUT"
+          echo "Publishing v$DATE"
+
   build:
     name: Build ${{ matrix.name }}
-    needs: frontend
+    needs: [frontend, tag]
     strategy:
       fail-fast: false
       matrix:
         # `portableStem`/`portableExt` describe the raw release binary that
-        # `tauri build` emits before bundling. It embeds the GWT frontend, so it
-        # runs standalone with no installer and no sibling files.
+        # `tauri build` emits before bundling. It embeds the compiled frontend, so
+        # it runs standalone with no installer and no sibling files.
         include:
           - name: macOS (Apple silicon)
             platform: macos-latest
@@ -176,12 +211,14 @@ jobs:
           projectPath: app
           tauriScript: tauri
           args: ${{ matrix.args }}
-          # Installers are downloadable from the run summary on every build.
+          # Installers are downloadable from the run summary on every build, and
+          # also attached to the dated release when there is one.
           uploadWorkflowArtifacts: true
-          # A draft release is only created for v* tags.
-          tagName: ${{ startsWith(github.ref, 'refs/tags/v') && 'circuitjs1-v__VERSION__' || '' }}
-          releaseName: ${{ startsWith(github.ref, 'refs/tags/v') && 'CircuitJS1 v__VERSION__' || '' }}
-          releaseDraft: true
+          tagName: ${{ needs.tag.outputs.tag }}
+          releaseName: CircuitJS1 ${{ needs.tag.outputs.name }}
+          releaseBody: |
+            Desktop builds of CircuitJS1, compiled from ${{ github.sha }}.
+          releaseDraft: false
           prerelease: false
 
       # The raw release binary is a portable executable: no installer, no data
@@ -237,3 +274,12 @@ jobs:
           path: portable
           retention-days: 90
           if-no-files-found: error
+
+      # The bare executable and, off Windows, its tarball join the installers on
+      # the same release page.
+      - name: Attach portable build to the release
+        if: needs.tag.outputs.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ needs.tag.outputs.tag }}" portable/* --clobber
