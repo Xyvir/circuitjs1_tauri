@@ -46,7 +46,7 @@ export class ImageExporter {
         if (CirSim.isElectron()) {
             const dataURL = this.getCircuitAsCanvas(ImageExporter.CAC_IMAGE).toDataURL();
             const base64 = dataURL.substring(dataURL.indexOf(',') + 1);
-            (window as any).showSaveDialog?.(ImageExporter.defaultFileName(".png")).then((file: any) => {
+            (window as any).showSaveDialog?.(ImageExporter.defaultFileName(".png"), "png").then((file: any) => {
                 if (file.canceled)
                     return;
                 (window as any).saveFile(file, base64, "base64");
@@ -94,7 +94,7 @@ export class ImageExporter {
 
     doExportAsSVG(): void {
         if (CirSim.isElectron()) {
-            (window as any).showSaveDialog?.(ImageExporter.defaultFileName(".svg")).then((file: any) => {
+            (window as any).showSaveDialog?.(ImageExporter.defaultFileName(".svg"), "svg").then((file: any) => {
                 if (file.canceled)
                     return;
                 (window as any).saveFile(file, this.getCircuitAsSVG(), "utf8");

@@ -43,8 +43,10 @@
   // CommandManager.electronSaveAs() reads `file.canceled` and
   // `file.filePath.toString()`, so this must keep Electron's result shape rather
   // than returning Tauri's plain `string | null`.
-  window.showSaveDialog = function (defaultPath) {
-    return invoke('pick_save_file', { defaultPath: defaultPath || null }).then(function (path) {
+  // fileType picks the "Save as type" filter: 'png', 'svg' or null for a
+  // circuit file
+  window.showSaveDialog = function (defaultPath, fileType) {
+    return invoke('pick_save_file', { defaultPath: defaultPath || null, fileType: fileType || null }).then(function (path) {
       if (!path) return { canceled: true };
       return { canceled: false, filePath: path };
     });

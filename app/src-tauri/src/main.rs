@@ -241,9 +241,20 @@ async fn pick_open_file(app: AppHandle) -> Option<String> {
 }
 
 #[tauri::command]
-async fn pick_save_file(app: AppHandle, default_path: Option<String>) -> Option<String> {
+async fn pick_save_file(
+    app: AppHandle,
+    default_path: Option<String>,
+    file_type: Option<String>,
+) -> Option<String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     let mut builder = app.dialog().file();
+    // the "Save as type" list, so the dialog filters and Windows adds the
+    // extension the app registers for
+    builder = match file_type.as_deref() {
+        Some("png") => builder.add_filter("PNG image", &["png"]),
+        Some("svg") => builder.add_filter("SVG image", &["svg"]),
+        _ => builder.add_filter("CircuitJS1 circuit", &["circuitjs", "falstad"]),
+    };
     if let Some(name) = default_path.as_deref() {
         builder = builder.set_file_name(name);
     }
