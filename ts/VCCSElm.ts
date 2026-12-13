@@ -24,6 +24,7 @@ import { VoltageSource } from "./VoltageSource";
 import { StringTokenizer } from "./StringTokenizer";
 import { CustomLogicModel } from "./CustomLogicModel";
 import { EditInfo } from "./EditInfo";
+import { Choice } from "./Choice";
 import { Graphics } from "./Graphics";
 import { Font } from "./Font";
 import { CircuitXMLSerializer } from "./CircuitXMLSerializer";
@@ -40,6 +41,11 @@ export class VCCSElm extends ChipElm {
     gain: number = 0;
     inputCount: number;
     broken: boolean = false;
+    // 0 = the diamond symbol, 1 = the classic box with the pin letters. Saved
+    // with the element, so each schematic keeps the look it was drawn with.
+    symbolStyle: number = 0;
+    static readonly SYMBOL_MODERN = 0;
+    static readonly SYMBOL_CLASSIC = 1;
 
     // the expression, its v()/i() references and the numeric Jacobian all live here
     engine: ExprEngine = new ExprEngine(this);
@@ -62,6 +68,8 @@ export class VCCSElm extends ChipElm {
             super(xa, ya, xb, yb!, f!, st!);
             this.inputCount = parseIntStrict(st!.nextToken());
             this.exprString = CustomLogicModel.unescape(st!.nextToken());
+            if (st!.hasMoreTokens())
+                this.symbolStyle = parseIntStrict(st!.nextToken());
             this.parseExpr();
             this.setupPins();
         }
@@ -71,12 +79,15 @@ export class VCCSElm extends ChipElm {
         super.dumpXml(doc, elem);
         CircuitXMLSerializer.dumpAttr(elem, "ic", this.inputCount);
         CircuitXMLSerializer.dumpAttr(elem, "ex", this.exprString);
+        if (this.symbolStyle !== VCCSElm.SYMBOL_MODERN)
+            CircuitXMLSerializer.dumpAttr(elem, "sy", this.symbolStyle);
     }
 
     undumpXml(xml: CircuitXMLDeserializer): void {
         super.undumpXml(xml);
         this.inputCount = xml.parseIntAttr("ic", this.inputCount);
         this.exprString = xml.parseStringAttr("ex", this.exprString);
+        this.symbolStyle = xml.parseIntAttr("sy", VCCSElm.SYMBOL_MODERN);
         this.parseExpr();
         this.setupPins();
     }
@@ -194,7 +205,9 @@ export class VCCSElm extends ChipElm {
     // voltage output (or an arrow for a current output) inside it. Only the two-input
     // form is drawn that way: a function block with more inputs keeps the plain box,
     // because a diamond full of pins cannot be read.
-    protected usesDiamondSymbol(): boolean { return this.inputCount === 2; }
+    protected usesDiamondSymbol(): boolean {
+        return this.inputCount === 2 && this.symbolStyle === VCCSElm.SYMBOL_MODERN;
+    }
 
     // true for VCCS and CCCS, whose output is a current source
     protected outputsCurrent(): boolean { return true; }
@@ -319,6 +332,15 @@ export class VCCSElm extends ChipElm {
         }
         if (n === 1)
             return new EditInfo("# of Inputs", this.inputCount, 1, 8).setDimensionless();
+        // only the two-input form has a diamond to switch away from
+        if (n === 2 && this.inputCount === 2) {
+            const ei = new EditInfo("Symbol", 0, -1, -1);
+            ei.choice = new Choice();
+            ei.choice.add(Locale.LS("Modern"));
+            ei.choice.add(Locale.LS("Classic"));
+            ei.choice.select(this.symbolStyle);
+            return ei;
+        }
         return null;
     }
 
@@ -334,7 +356,10 @@ export class VCCSElm extends ChipElm {
             this.setupPins();
             this.allocNodes();
             this.setPoints();
+            return;
         }
+        if (n === 2)
+            this.symbolStyle = ei.choice!.getSelectedIndex();
     }
 
     setExpr(exprStr: string): void {
