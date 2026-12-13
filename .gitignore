@@ -84,3 +84,6 @@ Temporary Items
 /ts/dist
 /ts/ui-tests/results/
 /ts/ui-tests/report/
+
+# Single-file site archive produced by dist-lithic.sh
+/circuitjs-site.zip

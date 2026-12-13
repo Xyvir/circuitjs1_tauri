@@ -138,6 +138,12 @@ function startupChunk(): CodeSplittingNameFunction {
   }
 }
 
+// LITHIC_SINGLE_FILE=1 builds one JavaScript file instead of a split bundle.
+// A TiddlyWiki plugin bakes this app into a single HTML document, and a frame
+// fed by srcdoc has no server to fetch a chunk from, so every dynamic import
+// has to be inlined. See dist-lithic.sh.
+const singleFile = process.env.LITHIC_SINGLE_FILE === '1'
+
 export default defineConfig({
   base: './',
   plugins: [serveWarDir(), serveTestDirs(), copyPublicAssets()],
@@ -149,29 +155,45 @@ export default defineConfig({
   build: {
     assetsDir,
     copyPublicDir: false,
+    // A split bundle preloads its siblings; a single-file build has none to preload.
+    modulePreload: !singleFile,
     rolldownOptions: {
       // circuitjs.html is the only page with app code. The other static
       // pages are copied by copyPublicAssets().
       input: {
         circuitjs: 'circuitjs.html',
       },
-      output: {
-        // Startup code is all imported statically, so it lands in the main
-        // chunk. Only what's loaded on demand with import() is split off:
-        // the KiCad and SPICE exporters, ZipWriter, and the element classes
-        // registerElements.ts loads lazily.
-        codeSplitting: {
-          groups: [{ name: startupChunk() }],
-        },
-        // Several element classes look up their own class name at runtime
-        // (CircuitElm.getClassName() uses this.constructor.name) to resolve
-        // types via ElementFactory. Minifying away class names breaks that.
-        minify: {
-          mangle: {
-            keepNames: { class: true, function: true }
+      output: singleFile
+        ? {
+            // LITHIC_SINGLE_FILE: one script, because the app is mounted from a
+            // string rather than served. Dynamic imports become inline promises.
+            codeSplitting: false,
+            // Several element classes look up their own class name at runtime
+            // (CircuitElm.getClassName() uses this.constructor.name) to resolve
+            // types via ElementFactory. Minifying away class names breaks that.
+            minify: {
+              mangle: {
+                keepNames: { class: true, function: true }
+              }
+            }
           }
-        }
-      }
+        : {
+            // Startup code is all imported statically, so it lands in the main
+            // chunk. Only what's loaded on demand with import() is split off:
+            // the KiCad and SPICE exporters, ZipWriter, and the element classes
+            // registerElements.ts loads lazily.
+            codeSplitting: {
+              groups: [{ name: startupChunk() }],
+            },
+            // Several element classes look up their own class name at runtime
+            // (CircuitElm.getClassName() uses this.constructor.name) to resolve
+            // types via ElementFactory. Minifying away class names breaks that.
+            minify: {
+              mangle: {
+                keepNames: { class: true, function: true }
+              }
+            }
+          }
     }
   },
   test: {

@@ -283,3 +283,34 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ needs.tag.outputs.tag }}" portable/* --clobber
+
+  # The single-file web build the Lithic plugin bakes (dist-lithic.sh). It
+  # shares the release page with the desktop installers, so the archive a wiki
+  # imports always matches the tag that wiki already names.
+  site-zip:
+    name: Plugin archive
+    needs: [tag, build]
+    if: needs.tag.outputs.tag != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: ts/package-lock.json
+
+      - name: Install dependencies
+        working-directory: ts
+        run: npm ci
+
+      - name: Build the single-file site
+        shell: bash
+        run: ./dist-lithic.sh
+
+      - name: Attach the plugin archive to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ needs.tag.outputs.tag }}" circuitjs-site.zip --clobber
