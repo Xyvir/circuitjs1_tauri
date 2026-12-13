@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Stage the compiled GWT site into app/www, which tauri.conf.json serves as the
-# frontend. This mirrors what the Electron build did by copying site/ into app/war.
+# Stage the compiled frontend (site/) into app/www, which tauri.conf.json serves
+# as the frontend. This mirrors what the Electron build did by copying site/ into
+# app/war.
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -10,7 +11,7 @@ DEST="$DIR/www"
 
 if [ ! -f "$SRC/circuitjs.html" ]; then
     echo "No compiled frontend at $SRC/circuitjs.html" >&2
-    echo "Build it first:  ./gradlew makeSite" >&2
+    echo "Build it first:  ./dist-offline.sh" >&2
     exit 1
 fi
 
