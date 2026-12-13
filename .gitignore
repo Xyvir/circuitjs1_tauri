@@ -68,7 +68,6 @@ Temporary Items
 /app/src-tauri/gen
 
 # Other stuff
-/tests
 /circuits
 /client
 /offline
@@ -78,3 +77,10 @@ Temporary Items
 *.tgz
 
 /.apt_generated/
+
+# ts/ app
+/ts/todo
+/ts/node_modules
+/ts/dist
+/ts/ui-tests/results/
+/ts/ui-tests/report/
