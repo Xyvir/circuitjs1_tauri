@@ -26,6 +26,7 @@ import { CustomLogicModel } from "./CustomLogicModel";
 import { EditInfo } from "./EditInfo";
 import { Choice } from "./Choice";
 import { Graphics } from "./Graphics";
+import { Color } from "./Color";
 import { Font } from "./Font";
 import { CircuitXMLSerializer } from "./CircuitXMLSerializer";
 import { CircuitXMLDeserializer } from "./CircuitXMLDeserializer";
@@ -209,6 +210,15 @@ export class VCCSElm extends ChipElm {
         return this.inputCount === 2 && this.symbolStyle === VCCSElm.SYMBOL_MODERN;
     }
 
+    // The diamond, its traces, its glyph and its labels all use the grey of the other
+    // source symbols, so a dependent source reads like a source at a glance.
+    static readonly SYMBOL_COLOR = Color.gray;
+
+    // colour of the whole modern symbol, this class's pin traces included
+    symbolColor(): Color | null {
+        return this.usesDiamondSymbol() ? VCCSElm.SYMBOL_COLOR : null;
+    }
+
     // true for VCCS and CCCS, whose output is a current source
     protected outputsCurrent(): boolean { return true; }
 
@@ -228,7 +238,7 @@ export class VCCSElm extends ChipElm {
         const cy = (this.rectPointsY[0] + this.rectPointsY[2]) / 2;
         const hw = (this.rectPointsX[2] - this.rectPointsX[0]) / 2;
         const hh = (this.rectPointsY[2] - this.rectPointsY[0]) / 2;
-        g.setColor(this.needsHighlight() ? CircuitElm.selectColor : CircuitElm.lightGrayColor);
+        g.setColor(this.needsHighlight() ? CircuitElm.selectColor : VCCSElm.SYMBOL_COLOR);
         // The pins cannot move side without detaching every wire already drawn to these
         // parts, so the output pair is angled to the two tips of the diamond instead. The
         // symbol turns with the element, so this reads the pins rather than assuming the

@@ -27,6 +27,7 @@ import { VoltageSource } from "./VoltageSource";
 import { EditInfo } from "./EditInfo";
 import { Choice } from "./Choice";
 import { WireRouter } from "./WireRouter";
+import { Color } from "./Color";
 import { CircuitXMLSerializer } from "./CircuitXMLSerializer";
 import { CircuitXMLDeserializer } from "./CircuitXMLDeserializer";
 import { parseIntStrict, parseFloatStrict } from "./NumberParse";
@@ -274,7 +275,11 @@ export abstract class ChipElm extends CircuitElm {
             const p = this.pins[i];
             if (p.busZ > 0)
                 continue;
-            this.setVoltageColor(g, this.nodes[i].v);
+            const symColor = this.symbolColor();
+            if (symColor == null)
+                this.setVoltageColor(g, this.nodes[i].v);
+            else
+                g.setColor(this.needsHighlight() ? CircuitElm.selectColor : symColor);
             const a = p.post;
             const b = p.stub;
             CircuitElm.drawThickLine(g, a, b, p.busWidth > 1 ? 5 : 3);
@@ -334,6 +339,10 @@ export abstract class ChipElm extends CircuitElm {
     // A subclass whose symbol carries the pin meaning itself (a dependent source, say)
     // drops the text, which would otherwise sit on top of the symbol.
     shouldDrawPinText(_p: Pin): boolean { return true; }
+
+    // A subclass that draws its symbol in one fixed colour returns that colour here, so
+    // its pin traces match the symbol. null keeps the usual per-node voltage colour.
+    symbolColor(): Color | null { return null; }
 
     // The chip outline. A subclass with a symbol of its own draws that here instead.
     drawBody(g: Graphics): void {
